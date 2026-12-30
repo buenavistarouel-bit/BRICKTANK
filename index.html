@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brick Tanks</title>
+<meta name="claude:search" content="A retro top-down tank battle arcade game. One or two players on the same screen drive tanks through brick, steel, water and forest mazes, protect a home base, collect stars that upgrade the tank until it breaks steel, pause or save at any time, and clear each of fifty levels by beating a giant boss tank or destroying the enemy base. Pixel look on black with a grey cabinet frame, keyboard and touch controls, like classic 8-bit tank games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#7b7b7b;color:#111;font:14px/1.6 "Press Start 2P",monospace;user-select:none;-webkit-user-select:none;touch-action:none}
+#wrap{height:100dvh;display:flex;justify-content:center;align-items:center;gap:16px;padding:12px}
+#board{position:relative;--s:min(100dvh - 24px,100vw - 190px);width:calc(var(--s));height:calc(var(--s));flex:none}
+canvas{width:100%;height:100%;display:block;background:#000}
+#hud{width:140px;display:flex;flex-direction:column;gap:18px}
+#hud b{display:block;font-size:18px;font-weight:400}
+#foes{display:flex;flex-wrap:wrap;gap:4px;min-height:14px}
+#foes i{width:14px;height:14px;background:#111;border:solid #7b7b7b;border-width:0 3px;outline:1px solid #111}
+button{font:inherit;color:#fff;background:#b53120;border:0;border-bottom:4px solid #6b1409;padding:14px 20px;min-height:44px;cursor:pointer}
+button:focus-visible{outline:3px solid #ffd23e;outline-offset:3px}
+#tools{display:flex;flex-direction:column;gap:8px}
+#tools button{font-size:13px;padding:10px;background:#333;border-color:#111}#tools button:disabled{opacity:.45;cursor:default}
+#card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;color:#fff;padding:16px;background:rgba(0,0,0,.78)}
+#card.title{background:none;justify-content:flex-start;padding-top:53%;gap:12px}
+#card[hidden],button[hidden]{display:none}
+#card h1{margin:0;font-size:clamp(18px,4vmin,30px);font-weight:400;color:#ffd23e}
+#card p{margin:0;font-size:13px;max-width:34em}
+.pad,.fire{display:none;position:fixed;touch-action:none}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#li span{display:flex;align-items:center;gap:8px}#li i{width:14px;height:14px;outline:2px solid #111}
+#keys{font-size:10px;line-height:1.8}#keys p{margin:0 0 8px}
+@media (pointer:coarse){
+  #keys{display:none}
+  .pad{display:block;left:16px;bottom:16px;width:150px;height:150px}
+  .pad i{position:absolute;width:50px;height:50px;background:#333;border-radius:8px}
+  .pad i:nth-child(1){left:50px;top:0}.pad i:nth-child(2){left:100px;top:50px}
+  .pad i:nth-child(3){left:50px;top:100px}.pad i:nth-child(4){left:0;top:50px}.pad i:nth-child(5){left:50px;top:50px;border-radius:0}
+  .fire{display:block;right:20px;bottom:36px;width:110px;height:110px;border-radius:50%}
+  body:not(.two) .p2{display:none}
+  .two .pad.p2{left:auto;right:16px}
+  .two .fire{width:86px;height:86px;padding:0;bottom:178px;right:48px}
+  .two .fire.p1{right:auto;left:48px}
+  .two .pad.p1 i{background:#8a6410}.two .pad.p2 i{background:#1d6b3f}
+  #board{--s:min(100dvh - 24px,100vw - 500px)}
+}
+@media (orientation:portrait){
+  #wrap{flex-direction:column;justify-content:flex-start}
+  #board{--s:min(100vw - 24px,100dvh - 160px)}
+  #hud{order:-1;width:100%;max-width:600px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+  #foes{width:90px;gap:3px}#foes i{width:9px;height:9px;border-width:0 2px}
+  #keys{display:none}
+}
+@media (orientation:portrait) and (pointer:coarse){#board{--s:min(100vw - 24px,100dvh - 350px)}}
+@media (orientation:portrait){#hud{flex-wrap:wrap}#tools{flex-direction:row;width:100%}#tools button{flex:1;padding:8px 4px;font-size:11px}}
+@media (orientation:landscape) and (max-height:520px){#hud{gap:6px}#hud b{font-size:14px}#tools{gap:4px}#tools button{padding:4px}}
+@media (max-width:520px),(max-height:520px){#card{gap:8px}#card.title{padding-top:46%;gap:8px}#card .row{gap:8px}#card button{padding:8px 10px;font-size:11px}#card p{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="board"><canvas id="c"></canvas>
+    <div id="card" class="title"><h1 id="head" hidden></h1><p id="msg">Beat the boss or smash the enemy base. Grab stars to upgrade!</p><div class="row"><button id="go">1 player</button><button id="go2">2 players</button><button id="cont" hidden></button><button id="load" hidden></button></div></div>
+  </div>
+  <div id="hud">
+    <div>Level<b id="lv">1</b></div>
+    <div>Lives<b id="li">3</b></div>
+    <div>Enemies<div id="foes"></div></div>
+    <div id="tools"><button id="pause">Pause</button><button id="save">Save</button><button id="mute">Sound on</button></div>
+    <div id="keys"></div>
+  </div>
+</div>
+<div class="pad p1" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<button class="fire p1">Fire</button>
+<div class="pad p2" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<button class="fire p2">Fire</button>
+
+<script>
+{
+const $ = id => document.getElementById(id), cv = $('c'), cx = cv.getContext('2d');
+const N = 26, C = 16, SIZE = N * C;                       // 26x26 cells of 16px; a tank covers 2x2 cells
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];             // up, right, down, left
+// . empty  # brick  @ steel  ~ water  % trees
+const MAPS = [
+`.............
+.#.#.....#.#.
+.#.#.....#.#.
+.#.#.#.#.#.#.
+.#.#.....#.#.
+.....%.%.....
+@.##.%.%.##.@
+.....#.#.....
+.#.#.###.#.#.
+.#.#.#.#.#.#.
+.#.#.....#.#.
+.............
+.............`,
+`.............
+..@.......@..
+.#.#.%%%.#.#.
+.#.#.%%%.#.#.
+...~~.#.~~...
+%%.~~.#.~~.%%
+%%.........%%
+.##.@.#.@.##.
+.#...###...#.
+...#.....#...
+.#.#.#.#.#.#.
+.#.........#.
+.............`,
+`.............
+.%%#.....#%%.
+.%%#.@.@.#%%.
+..~~~.#.~~~..
+#.....#.....#
+@.%%%...%%%.@
+..%%%.#.%%%..
+.##...#...##.
+..#.~~.~~.#..
+%....#.#....%
+%%.#.....#.%%
+.%.#.....#.%.
+.............`,
+`.............
+.#@#.....#@#.
+.#.#.....#.#.
+...@.%%%.@...
+##...%%%...##
+..#@.....@#..
+~...#.#.#...~
+~~.%%.#.%%.~~
+...%%...%%...
+.@#..#.#..#@.
+.#.........#.
+...##...##...
+.............`,
+`.............
+.@.~.....~.@.
+.#.~.%.%.~.#.
+.#...%.%...#.
+.##@.....@##.
+%...~~.~~...%
+%%#.~~.~~.#%%
+.##...#...##.
+@...%%#%%...@
+.#@.%%.%%.@#.
+.#....#....#.
+...#.....#...
+.............`].map(m => m.split('\n'));
+const LEVELS = 50;
+function makeMap(n){                                       // same level number, same map; left side mirrored to the right
+  for (let seed = n * 1000; ; seed++){
+    let a = seed;
+    const rnd = () => { a = a + 0x6D2B79F5 | 0; let z = Math.imul(a ^ a >>> 15, 1 | a); z = z + Math.imul(z ^ z >>> 7, 61 | z) ^ z; return ((z ^ z >>> 14) >>> 0) / 4294967296; };
+    const m = Array.from({ length: 13 }, () => Array(13).fill('.'));
+    const extra = '~%@'[n % 3], kinds = '####' + extra + extra + (n > 15 ? '@' : '%') + (n > 30 ? '@~' : '');
+    for (let i = 0; i < 13; i++){                          // stamp bars and blocks
+      const k = kinds[rnd() * kinds.length | 0], shape = rnd() * 3 | 0;
+      const w = shape === 0 ? 1 : 2 + (rnd() * 2 | 0), h = shape === 1 ? 1 : 2 + (rnd() * 2 | 0);
+      const x = rnd() * 7 | 0, y = 1 + (rnd() * 11 | 0);
+      for (let r = y; r < Math.min(12, y + h); r++) for (let c = x; c < Math.min(7, x + w); c++) m[r][c] = m[r][12 - c] = k;
+    }
+    m[1][5] = m[1][6] = m[1][7] = '.';                     // keep the front of the enemy base open
+    const seen = new Set(['4,12']), todo = [[4, 12]];      // steel and water must never seal off a spawn point or the enemy base
+    while (todo.length){
+      const [x, y] = todo.pop();
+      for (let d = 0; d < 4; d++){
+        const c = x + DX[d], r = y + DY[d], id = c + ',' + r;
+        if (m[r]?.[c] && !'@~'.includes(m[r][c]) && !(r < 2 && c > 4 && c < 8) && !(r === 12 && c === 6) && !seen.has(id)){ seen.add(id); todo.push([c, r]); }
+      }
+    }
+    const solid = m.flat().filter(g => g !== '.').length;
+    if (solid > 45 && solid < 95 && ['0,0', '3,0', '9,0', '12,0', '6,2', '8,12'].every(id => seen.has(id))) return m.map(r => r.join(''));
+  }
+}
+while (MAPS.length < LEVELS) MAPS.push(makeMap(MAPS.length));
+const RULES = MAPS.map((_, n) => {                         // everything climbs from level 1 to level 50
+  const k = n / (LEVELS - 1), to = (a, b) => a + (b - a) * k;
+  return {
+    foes: Math.round(to(6, 20)), max: Math.round(to(3, 7)), reload: to(1.8, .7),   // tanks in total, on screen, seconds between shots
+    boss: Math.round(to(8, 45)), fort: Math.round(to(12, 45)),                     // health
+    speed: to(1.05, 1.6), shot: to(180, 270), aim: to(.5, .8), armor: n / 17 | 0,  // aim: how often tanks head for a player or the base
+  };
+});
+const FOES = [{ k: 0, col: '#a9b0b3', sp: 48, hp: 1 }, { k: 1, col: '#cf7360', sp: 82, hp: 1 }, { k: 2, col: '#7f8fc9', sp: 40, hp: 2 }];
+
+// ---- sound ----
+let ac, muted = false;
+function unlock(){ try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+function tone(f, to, dur, vol, at = 0){
+  if (muted || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = 'square'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const tune = notes => notes.forEach((f, i) => tone(f, f, .16, .05, i * .13));
+
+// ---- game state ----
+const COLS = ['#dfae33', '#4fae58'], HOME_X = [128, 256];   // player 1 gold, player 2 green
+let mode = 'title', level = 0, lives = [3], grid, foes = [], shots = [], booms = [], stars = [], players = [], ranks = [0], boss, home, fort, left, spawnT, wait, time = 0, banner = 0;
+const ctl = [{ held: [], fire: false }, { held: [], fire: false }];
+const letGo = () => ctl.forEach(k => { k.held = []; k.fire = false; });
+
+function loadLevel(n){
+  level = n; routeT = 0; foes = []; shots = []; booms = []; stars = []; boss = null; letGo(); banner = 0;
+  grid = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => MAPS[n][r >> 1][c >> 1]));
+  for (let r = 0; r < 3; r++) for (let c = 11; c < 15; c++){
+    grid[r][c] = c === 11 || c === 14 ? '@' : r === 2 ? '#' : '.';   // enemy base: steel sides, brick front
+    grid[25 - r][c] = c === 11 || c === 14 || r === 2 ? '#' : '.';   // home base: brick all round
+  }
+  home = { x: 192, y: 384, s: 32, hp: 3 };
+  fort = { x: 192, y: 0, s: 32, hp: RULES[n].fort };
+  left = RULES[n].foes; spawnT = .5;
+  players = []; lives.forEach((n, i) => n > 0 ? spawnPlayer(i) : players[i] = null); mode = 'intro'; wait = 1.5; $('card').hidden = true; save(); hud();
+}
+function spawnPlayer(i){ players[i] = { n: i, x: HOME_X[i], y: 384, s: 32, d: 0, sp: 95, col: COLS[i], cool: 0, safe: 3, mine: true }; }
+let best = null;                                           // furthest level reached on this device
+try { best = JSON.parse(localStorage.getItem('tanks-best')); } catch (e) {}
+if (!(best?.level > 0 && best.level < LEVELS && [1, 2].includes(best.ranks?.length))) best = null;
+function save(){
+  if (level < 1 || level < (best?.level || 0)) return;
+  best = { level, ranks: [...ranks], lives: [...lives] }; try { localStorage.setItem('tanks-best', JSON.stringify(best)); } catch (e) {}
+}
+let saved = null;                                          // the game stored with the Save button
+try { saved = JSON.parse(localStorage.getItem('tanks-save')); } catch (e) {}
+if (!(saved?.v === 1 && saved.grid?.length === N && saved.level >= 0 && saved.level < LEVELS)) saved = null;
+const canSave = () => mode === 'play' || mode === 'intro';
+function saveGame(){
+  if (!canSave()) return;
+  const now = { v: 1, level, ranks, lives, grid: grid.map(r => r.join('')), foes, stars, players, boss, home, fort, left };
+  let note = 'Saved!';
+  try { const s = JSON.stringify(now); localStorage.setItem('tanks-save', s); saved = JSON.parse(s); } catch (e) { note = 'Cannot save'; }
+  $('save').textContent = note; setTimeout(() => $('save').textContent = 'Save', 1500);
+}
+function loadGame(){
+  const g = JSON.parse(JSON.stringify(saved));
+  begin(g.level, g.ranks, g.lives);
+  ({ lives, foes, stars, players, boss, home, fort, left } = g); grid = g.grid.map(r => [...r]);
+  for (const p of alive()){ p.safe = 3; p.cool = 0; }
+  hud();
+}
+let paused = false;
+function pause(on){
+  if (on && !canSave()) return;
+  paused = on; letGo(); $('pause').textContent = on ? 'Resume' : 'Pause';
+  if (on) card('Paused', 'Press Save to keep this exact spot for later.', 'Resume'); else $('card').hidden = true;
+}
+function contButton(on){
+  $('load').hidden = !on || !saved; if (saved) $('load').textContent = 'Load save: level ' + (saved.level + 1);
+  if (mode === 'title' && (saved || best)) $('msg').textContent = 'Welcome back!'; $('cont').hidden = !on || !best; if (best) $('cont').textContent = 'Continue level ' + (best.level + 1); }
+function hud(){
+  $('lv').textContent = level + 1; $('li').innerHTML = lives.map((n, i) => `<span><i style="background:${COLS[i]}"></i>${n}</span>`).join('');
+  $('foes').innerHTML = '<i></i>'.repeat(left + foes.length + (boss ? 1 : 0));
+}
+const hit = (a, b) => a.x < b.x + b.s && a.x + a.s > b.x && a.y < b.y + b.s && a.y + a.s > b.y;
+const alive = () => players.filter(Boolean);
+const tanks = () => [...players, boss, ...foes].filter(Boolean);
+
+function free(t, x, y){
+  const p = { x, y, s: t.s };
+  if (x < 0 || y < 0 || x + t.s > SIZE || y + t.s > SIZE) return false;
+  if (t.boss && y > 224) return false;                     // the boss stays in the upper part
+  if (hit(p, home) || hit(p, fort)) return false;
+  if (tanks().some(o => o !== t && hit(p, o) && !hit(t, o))) return false;
+  if (!t.boss) for (let r = y / C | 0; r * C < y + t.s; r++) for (let c = x / C | 0; c * C < x + t.s; c++)
+    if ('#@~'.includes(grid[r][c])) return false;
+  return true;
+}
+function move(t, d, dt){
+  if (d % 2 !== t.d % 2){                                  // line up with the grid when turning
+    const x = d % 2 ? t.x : Math.round(t.x / C) * C, y = d % 2 ? Math.round(t.y / C) * C : t.y;
+    if (free(t, x, y)){ t.x = x; t.y = y; }
+  }
+  t.d = d;
+  const step = t.sp * dt, nx = t.x + DX[d] * step, ny = t.y + DY[d] * step;
+  t.roll = (t.roll || 0) + step;
+  if (free(t, nx, ny)){ t.x = nx; t.y = ny; if (t.boss) crush(t); return true; }
+  const sx = Math.round(t.x / C) * C, sy = Math.round(t.y / C) * C;   // close the last small gap to a wall
+  if (Math.abs(sx - t.x) <= step && Math.abs(sy - t.y) <= step && free(t, sx, sy)){ t.x = sx; t.y = sy; }
+  return false;
+}
+function crush(t){
+  for (let r = t.y / C | 0; r * C < t.y + t.s; r++) for (let c = t.x / C | 0; c * C < t.x + t.s; c++)
+    if (grid[r] && '#@'.includes(grid[r][c])) grid[r][c] = '.';
+}
+function shoot(t, d = t.d){
+  t.fired = time;
+  const h = t.s / 2;
+  const rank = t.mine ? ranks[t.n] : 0;                    // rank 1: faster shots, rank 2: also breaks steel
+  shots.push({ x: t.x + h + DX[d] * h, y: t.y + h + DY[d] * h, d, sp: t.mine ? 270 + (rank ? 110 : 0) : RULES[level].shot, mine: !!t.mine, n: t.n, power: rank > 1, big: !!t.boss || rank > 1 });
+  if (t.mine) tone(700, 200, .09, .04);
+}
+function boom(x, y, r){ booms.push({ x, y, r, t: 0 }); }
+
+// Route map: how far every tank position is from the home base. Bricks can be shot through, so they only cost extra.
+let route = null, routeT = 0;
+function mapRoute(){
+  const M = N - 1, cost = (c, r) => {
+    if (c < 0 || r < 0 || c >= M || r >= M || (c > 10 && c < 14 && r < 2)) return Infinity;
+    const g = grid[r][c] + grid[r][c + 1] + grid[r + 1][c] + grid[r + 1][c + 1];
+    return /[@~]/.test(g) ? Infinity : g.includes('#') ? 5 : 1;
+  };
+  route = Array.from({ length: M }, () => Array(M).fill(Infinity)); route[24][12] = 0;
+  const todo = [[12, 24]];
+  for (let i = 0; i < todo.length; i++){
+    const [c, r] = todo[i];
+    for (let d = 0; d < 4; d++){
+      const x = c + DX[d], y = r + DY[d], w = route[r][c] + cost(x, y);
+      if (w < (route[y]?.[x] ?? 0)){ route[y][x] = w; todo.push([x, y]); }
+    }
+  }
+}
+function raid(t, dt){                                      // drive the shortest way to the base, shooting through bricks
+  const step = t.sp * dt, c = Math.round(t.x / C), r = Math.round(t.y / C);
+  if (Math.abs(t.x - c * C) + Math.abs(t.y - r * C) <= step){
+    let low = Infinity, to = t.d;
+    for (let d = 0; d < 4; d++){ const w = route[r + DY[d]]?.[c + DX[d]] ?? Infinity; if (w < low || (w === low && d === t.d)){ low = w; to = d; } }
+    if (to !== t.d){ move(t, to, 0); }
+  }
+  if (move(t, t.d, dt)) return;
+  const ahead = { x: t.x + DX[t.d] * 8, y: t.y + DY[t.d] * 8, s: 32 };
+  if (hit(ahead, home)) return;                            // in front of the base: stay and fire
+  const r0 = ahead.y / C | 0, c0 = ahead.x / C | 0;
+  let bricks = false;
+  for (let y = r0; y * C < ahead.y + 32; y++) for (let x = c0; x * C < ahead.x + 32; x++) if (grid[y]?.[x] === '#') bricks = true;
+  if (bricks) t.cool = Math.min(t.cool, .7); else t.stray = .5 + Math.random();   // another tank is in the way: go around
+}
+function think(t, dt){
+  t.turn -= dt; t.cool -= dt; t.stray = (t.stray || 0) - dt;
+  if (t.raider && t.stray <= 0) raid(t, dt);
+  else if (!move(t, t.d, dt) || t.turn <= 0){
+    t.turn = .6 + Math.random() * 1.6;
+    const rule = RULES[level], goal = !t.raider && Math.random() < (t.boss ? .25 : .7) && alive()[Math.floor(Math.random() * alive().length)] || home, dx = goal.x + goal.s / 2 - t.x - t.s / 2, dy = goal.y + goal.s / 2 - t.y - t.s / 2;
+    const toward = Math.abs(dx) > (t.boss ? 20 : Math.abs(dy)) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    const d = Math.random() < rule.aim ? toward : Math.floor(Math.random() * 4);
+    if (d % 2 === t.d % 2) t.d = d; else move(t, d, 0);
+  }
+  if (t.cool <= 0){
+    t.cool = RULES[level].reload * (.7 + Math.random() * .6);
+    if (t.boss){ shoot(t, 2); if (level >= 15){ shoot(t, 1); shoot(t, 3); } else shoot(t, t.d === 2 ? 1 + 2 * (Math.random() < .5) : t.d); } else shoot(t);
+  }
+}
+function spawnFoe(){
+  const spots = [0, 96, 288, 384], x = spots[Math.floor(Math.random() * 4)];
+  const kind = FOES[Math.floor(Math.random() * Math.min(3, level + 1))];
+  const t = { raider: left % 4 !== 0, x, y: 0, s: 32, d: 2,   // three in four go for the base, the rest hunt players
+    turn: 1, cool: 1, ...kind, hp: kind.hp + RULES[level].armor, sp: kind.sp * RULES[level].speed };
+  if (tanks().some(o => hit(t, o))) return;
+  foes.push(t); left--; spawnT = 2; hud();
+}
+function spawnBoss(){
+  const x = alive().some(p => hit(p, { x: 0, y: 0, s: 64 })) ? 352 : 0, hp = Math.round(RULES[level].boss * (ranks.length > 1 ? 1.5 : 1));
+  boss = { x, y: 0, s: 64, d: 2, turn: 1, cool: 1.5, sp: 36 * RULES[level].speed, hp, max: hp, boss: true };
+  crush(boss); banner = 2; tune([196, 185, 175, 165]); hud();
+}
+function clearLevel(){
+  if (mode !== 'play') return;
+  mode = 'clear'; wait = 2.2; shots = [];
+  for (const f of foes) boom(f.x + 16, f.y + 16, 26);
+  foes = []; tune([523, 659, 784, 1047]);
+}
+function gameOver(){
+  if (mode !== 'play') return;
+  mode = 'over'; tune([330, 262, 196, 131]);
+  if (best && best.level <= level){ best = null; try { localStorage.removeItem('tanks-best'); } catch (e) {} }   // this run is finished
+  card('Game over', 'No lives left. You reached level ' + (level + 1) + '.');
+}
+function lose(why){
+  if (mode !== 'play') return;
+  mode = 'lose'; tune([330, 262, 196]); card('Try again!', why, 'Retry level ' + (level + 1));
+}
+function card(h, p, b){
+  $('head').hidden = false; $('card').className = ''; $('head').textContent = h; $('msg').textContent = p; $('go').textContent = b || '1 player'; $('go2').hidden = !!b; contButton(mode !== 'lose' && !b); $('card').hidden = false;
+}
+function hurtPlayer(p){
+  if (p.safe > 0) return;
+  boom(p.x + 16, p.y + 16, 30); tone(160, 40, .4, .08);
+  lives[p.n]--; ranks[p.n] = Math.max(0, ranks[p.n] - 1); hud();
+  if (lives[p.n] > 0) spawnPlayer(p.n); else players[p.n] = null;
+  if (alive().length) save(); else gameOver();
+}
+function pickUp(p){
+  for (const s of stars) if (!s.got && hit(p, s)){ s.got = true; if (ranks[p.n] < 2) ranks[p.n]++; else p.safe = 5; tune([659, 880, 1175]); }
+  stars = stars.filter(s => !s.got);
+}
+
+function moveShot(b, dt){
+  b.x += DX[b.d] * b.sp * dt; b.y += DY[b.d] * b.sp * dt;
+  if (b.x < 0 || b.y < 0 || b.x >= SIZE || b.y >= SIZE){ b.dead = true; return; }
+  const box = { x: b.x - 4, y: b.y - 4, s: 8 };
+  let wall = false;
+  for (const side of [-5, 5]){                             // a shot is wide enough to break both cells in front of a tank
+    const r = (b.y + (b.d % 2 ? side : 0)) / C | 0, c = (b.x + (b.d % 2 ? 0 : side)) / C | 0, g = grid[r]?.[c];
+    if (g === '#'){ grid[r][c] = '.'; wall = true; } else if (g === '@'){ if (b.power) grid[r][c] = '.'; wall = true; }
+  }
+  if (wall){ b.dead = true; boom(b.x, b.y, 9); if (b.mine) tone(220, 90, .06, .04); return; }
+  if (hit(box, home)){ b.dead = true; if (!b.mine){ home.hp--; boom(b.x, b.y, 18); tone(140, 50, .3, .08); if (home.hp <= 0){ boom(208, 400, 44); lose('Your base was destroyed.'); } } return; }
+  if (hit(box, fort)){ b.dead = true; if (b.mine){ fort.hp--; boom(b.x, b.y, 14); tone(300, 120, .1, .05); if (fort.hp <= 0){ boom(208, 16, 44); clearLevel(); } } return; }
+  if (!b.mine){ const p = alive().find(p => hit(box, p)); if (p){ b.dead = true; hurtPlayer(p); } return; }
+  for (const f of tanks()) if (!f.mine && hit(box, f)){
+    b.dead = true; f.hp--; f.flash = .12; boom(b.x, b.y, 12); tone(300, 100, .1, .05);
+    if (f.hp <= 0){
+      boom(f.x + f.s / 2, f.y + f.s / 2, f.s); tone(180, 40, .35, .07);
+      if (f.boss){ boss = null; hud(); clearLevel(); } else {
+        foes = foes.filter(o => o !== f); hud();
+        stars.push({ x: f.x, y: f.y, s: 32 });
+      }
+    }
+    return;
+  }
+}
+
+function update(dt){
+  if (paused) return;
+  time += dt; banner -= dt;
+  for (const b of booms) b.t += dt * 3;
+  booms = booms.filter(b => b.t < 1);
+  if (mode === 'intro' && (wait -= dt) <= 0) mode = 'play';
+  if (mode === 'clear' && (wait -= dt) <= 0){
+    if (level + 1 < MAPS.length) loadLevel(level + 1);
+    else { mode = 'win'; tune([523, 659, 784, 1047, 784, 1047]); card('You win!', 'All ' + MAPS.length + ' levels cleared. Play again?'); }
+  }
+  if (mode !== 'play') return;
+  for (const p of alive()){
+    const k = ctl[p.n]; p.safe -= dt; p.cool -= dt;
+    if (k.held.length) move(p, k.held[k.held.length - 1], dt);
+    pickUp(p);
+    if (k.fire && p.cool <= 0 && shots.filter(b => b.mine && b.n === p.n).length < 2 + ranks[p.n]){ p.cool = ranks[p.n] ? .2 : .28; shoot(p); }
+  }
+  spawnT -= dt;
+  if (left > 0 && foes.length < RULES[level].max + (ranks.length > 1 ? 2 : 0) && spawnT <= 0) spawnFoe();
+  if (!left && !foes.length && !boss) spawnBoss();
+  if ((routeT -= dt) <= 0){ routeT = .4; mapRoute(); }
+  for (const f of [boss, ...foes]) if (f){ f.flash -= dt; think(f, dt); }
+  for (const b of shots) if (!b.dead) { moveShot(b, dt); if (mode !== 'play') return; }
+  for (const a of shots) if (a.mine && !a.dead) for (const b of shots)
+    if (!b.mine && !b.dead && Math.abs(a.x - b.x) < 9 && Math.abs(a.y - b.y) < 9) a.dead = b.dead = true;
+  shots = shots.filter(b => !b.dead);
+}
+
+// ---- drawing ----
+const R = (c, x, y, w, h) => { cx.fillStyle = c; cx.fillRect(x, y, w, h); };
+function brick(x, y, s = C){
+  R('#6b6b6b', x, y, s, s); const u = s / 16;
+  R('#b0401c', x, y, 9 * u, 7 * u); R('#b0401c', x + 11 * u, y, 5 * u, 7 * u);
+  R('#b0401c', x, y + 8 * u, 3 * u, 7 * u); R('#b0401c', x + 5 * u, y + 8 * u, 11 * u, 7 * u);
+  R('#dd6b3a', x, y, 9 * u, 2 * u); R('#dd6b3a', x + 11 * u, y, 5 * u, 2 * u); R('#dd6b3a', x + 5 * u, y + 8 * u, 11 * u, 2 * u);
+}
+function cell(g, x, y){
+  if (g === '#') brick(x, y);
+  if (g === '@'){ R('#8d9199', x, y, C, C); R('#c9ced6', x, y, C - 2, C - 2); R('#fff', x + 4, y + 4, 7, 7); R('#aab0ba', x + 6, y + 6, 6, 6); }
+  if (g === '~'){ R('#1f4fd8', x, y, C, C); const o = Math.floor(time * 2) % 2 * 4; R('#7db4ff', x + o, y + 3, 7, 2); R('#7db4ff', x + 8 - o, y + 11, 7, 2); }
+  if (g === '%'){ R('#1c6b12', x, y, C, C); for (const [a, b] of [[1, 1], [9, 3], [4, 8], [11, 11]]){ R('#58b832', x + a, y + b, 5, 4); R('#a4e36a', x + a, y + b, 2, 2); } }
+}
+function star(x, y, r, col){
+  cx.fillStyle = col; cx.beginPath();
+  for (let i = 0; i < 10; i++){ const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .45 : r; cx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  cx.fill();
+}
+function base(b, back, col){
+  if (b.hp <= 0){ R('#444', b.x + 4, b.y + 16, 24, 14); R('#222', b.x + 10, b.y + 10, 10, 12); return; }
+  R('#222', b.x + 1, b.y + 1, 30, 30); R(back, b.x + 3, b.y + 3, 26, 26); star(b.x + 16, b.y + 17, 12, col);
+}
+function bar(b, max, y){ R('#000', b.x, y, b.s, 6); R('#ff3b3b', b.x + 1, y + 1, (b.s - 2) * b.hp / max, 4); }
+const shape = (c, pts) => { cx.fillStyle = c; cx.beginPath(); pts.forEach(([x, y]) => cx.lineTo(x, y)); cx.closePath(); cx.fill(); };
+const disc = (c, x, y, r) => { cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); };
+const box = (c, x, y, w, h, r) => { cx.fillStyle = c; cx.beginPath(); cx.roundRect(x, y, w, h, r); cx.fill(); };
+function shade(x0, x1){                                    // light from the left, dark on the right
+  const g = cx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, 'rgba(255,255,255,.38)'); g.addColorStop(.35, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(0,0,0,.5)');
+  return g;
+}
+function track(x, w, y, h, roll){
+  box('#23211d', x, y, w, h, 2);
+  for (let i = -3; i < h; i += 3){ const ly = y + i + 3 - roll % 3; if (ly > y && ly < y + h - 1){ R('#6e695d', x + .5, ly, w - 1, 1.3); R('#a29b89', x + w / 2 - .6, ly, 1.2, 1.3); } }
+  R('rgba(0,0,0,.4)', x + w - 1.3, y + 1, 1.3, h - 2);
+}
+function barrel(x, w, tip, end, fired){
+  const top = tip + (fired ? 2 : 0);                       // recoil
+  R('rgba(0,0,0,.45)', x - w / 2 + 1, top + 1, w, end - top);
+  R('#4a4d4f', x - w / 2, top, w, end - top); R('#a9afb3', x - w / 2 + w * .2, top, w * .25, end - top);
+  box('#2c2e30', x - w / 2 - .7, top, w + 1.4, 2.6, .6);   // muzzle brake
+  if (fired){ disc('#ff9a2e', x, top - 1.5, w * 1.1); disc('#fff3b0', x, top - 1, w * .6); }
+}
+function hatch(x, y, r){ disc('rgba(0,0,0,.5)', x + .4, y + .5, r); disc('rgba(255,255,255,.28)', x, y, r); disc('rgba(0,0,0,.35)', x, y, r * .6); }
+function grille(x, y, w, h){ R('rgba(0,0,0,.6)', x, y, w, h); for (let i = 1; i < h; i += 1.6) R('rgba(255,255,255,.22)', x + .4, y + i, w - .8, .6); }
+function camo(pts, seed, stripes, c){                      // patches painted inside the hull outline
+  cx.save(); cx.beginPath(); pts.forEach(([x, y]) => cx.lineTo(x, y)); cx.clip(); cx.fillStyle = c;
+  for (let i = 0; i < 6; i++){
+    const a = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, b = Math.sin(seed * 39.3 + i * 11.1) * 24634.6, u = a - Math.floor(a), v = b - Math.floor(b);
+    cx.beginPath();
+    if (stripes) cx.rect(-16, -15 + i * 5.5 + v * 2, 32, 1.6 + u); else cx.ellipse(u * 24 - 12, v * 28 - 14, 2 + v * 3, 1.5 + u * 2.5, u * 3, 0, 7);
+    cx.fill();
+  }
+  cx.restore();
+}
+
+function smallTank(t, col, fired){
+  const slim = t.k === 1, heavy = t.k === 2 || t.rank > 1, w = slim ? 7 : 8.5, roll = t.roll || 0;
+  track(-15, 6, -14, 28, roll); track(9, 6, -14, 28, roll);
+  const hull = [[-w, -9], [-w + 3, -13.5], [w - 3, -13.5], [w, -9], [w, 12], [w - 2, 14], [-w + 2, 14], [-w, 12]];
+  R('rgba(0,0,0,.55)', -10, -11, 20, 23);
+  shape(col, hull); if (!(t.flash > 0)) camo(hull, t.mine ? 3 : 7 + (t.k || 0), false, 'rgba(0,0,0,.2)'); shape(shade(-w, w), hull);
+  R('rgba(255,255,255,.35)', -w + 1, -9.4, 2 * w - 2, .8);   // front plate edge
+  R('#fff2b8', -w + 2.2, -12.6, 2, 1.4); R('#fff2b8', w - 4.2, -12.6, 2, 1.4);
+  grille(-5, 8.5, 10, 4.5); R('#5a3a22', w - 2.5, 9, 1.6, 4.5);  // engine deck and exhaust
+  if (heavy) for (const x of [-15.5, 11.5]){ box(col, x, -11, 4, 7, 1); box(col, x, -3, 4, 7, 1); box(col, x, 5, 4, 7, 1); R('rgba(0,0,0,.28)', x, -11, 4, 23); }
+  if (t.rank > 1){ barrel(-2.6, 2.4, -17, -3, fired); barrel(2.6, 2.4, -17, -3, fired); }
+  else barrel(0, t.rank ? 3.6 : slim ? 2 : 2.7, t.rank ? -17.5 : -16, -3, fired);
+  const q = slim ? 4.6 : 6, turret = [[-q * .55, -5.5], [q * .55, -5.5], [q, -1], [q, 4], [q * .6, 7], [-q * .6, 7], [-q, 4], [-q, -1]];
+  shape('rgba(0,0,0,.45)', turret.map(([x, y]) => [x + 1, y + 1.3]));
+  shape(col, turret); shape('rgba(255,255,255,.14)', turret); shape(shade(-q, q), turret);
+  hatch(-q * .35, 2, 1.9); hatch(q * .45, 3.4, 1.3); R('rgba(0,0,0,.55)', -1.5, -4.4, 3, 1.1);
+  if (t.rank > 1) star(q * .4, -.6, 2, '#fff');
+}
+
+const HULLS = [
+  [[-11, -13], [11, -13], [12, -9], [12, 13], [-12, 13], [-12, -9]],                                  // box
+  [[-3, -16], [3, -16], [12, -4], [12, 13], [-12, 13], [-12, -4]],                                    // wedge
+  Array.from({ length: 24 }, (_, i) => [Math.sin(i * Math.PI / 12) * 12, Math.cos(i * Math.PI / 12) * 14.5]),   // round
+  [[-6, -15], [6, -15], [12, -7], [12, 7], [6, 15], [-6, 15], [-12, 7], [-12, -7]],                   // eight sided
+  [[-12, -15], [-5, -15], [-4, -8], [4, -8], [5, -15], [12, -15], [12, 14], [4, 14], [4, 11], [-4, 11], [-4, 14], [-12, 14]],   // twin hull
+];
+function bossLook(n){                                      // hull, guns, turret, colour and spikes: no two levels match
+  const gun = (n / 5 | 0) % 5;
+  return { hull: n % 5, gun, turret: (n + gun) % 4, hue: Math.round(n * 137.5) % 360, stripes: n % 3 === 1, spikes: n >= 25 };
+}
+function bossTank(t, fired){
+  const k = bossLook(level), hot = t.flash > 0, col = hot ? '#fff' : `hsl(${k.hue} 48% 46%)`, dark = hot ? '#ddd' : `hsl(${k.hue} 45% 26%)`, roll = (t.roll || 0) / 2;
+  if (k.hull === 4) for (const x of [-15.5, -8, 3.5, 11]) track(x, 4.5, -15.5, 31, roll);
+  else { track(-15.8, 6.5, -15, 30, roll); track(9.3, 6.5, -15, 30, roll); }
+  const hull = HULLS[k.hull];
+  shape('rgba(0,0,0,.5)', hull.map(([x, y]) => [x + .8, y + .8]));
+  shape(col, hull); if (!hot) camo(hull, level + 1, k.stripes, dark); shape(shade(-12, 12), hull);
+  cx.strokeStyle = 'rgba(255,255,255,.25)'; cx.lineWidth = .5; cx.beginPath(); hull.forEach(([x, y]) => cx.lineTo(x * .9, y * .9)); cx.closePath(); cx.stroke();
+  for (const x of [-9.5, 9.5]) for (const y of [-6, 0, 6]) disc('rgba(0,0,0,.5)', x, y, .6);          // bolts
+  if (k.spikes){
+    for (let x = -10; x <= 10; x += 5) shape('#d9dde0', [[x - 1.6, -12.5], [x, -17], [x + 1.6, -12.5]]);
+    for (const s of [-1, 1]) for (const y of [-8, 0, 8]) shape('#b9bec2', [[s * 13, y - 2], [s * 16.5, y], [s * 13, y + 2]]);
+  }
+  grille(-7, 9, 5.5, 3.6); grille(1.5, 9, 5.5, 3.6);
+  const top = (x, y, r) => {
+    const pts = k.turret === 0 ? Array.from({ length: 20 }, (_, i) => [Math.sin(i * Math.PI / 10) * r, Math.cos(i * Math.PI / 10) * r])
+      : k.turret === 1 ? Array.from({ length: 6 }, (_, i) => [Math.sin(i * Math.PI / 3) * r * 1.1, Math.cos(i * Math.PI / 3) * r * 1.1])
+      : k.turret === 2 ? [[-r, -r * .7], [r, -r * .7], [r * .9, r], [-r * .9, r]] : [[0, -r * 1.2], [r, 0], [r * .7, r], [-r * .7, r], [-r, 0]];
+    const at = pts.map(([a, b]) => [a + x, b + y]);
+    shape('rgba(0,0,0,.5)', at.map(([a, b]) => [a + .9, b + 1.1])); shape(dark, at);
+    shape(col, pts.map(([a, b]) => [a * .84 + x, b * .84 + y])); shape(shade(x - r, x + r), at);
+    hatch(x - r * .3, y + r * .3, r * .28);
+  };
+  if (k.gun === 0){ barrel(-2.5, 2.4, -16, 0, fired); barrel(2.5, 2.4, -16, 0, fired); top(0, 1, 6.5); }
+  if (k.gun === 1){ barrel(0, 5, -16, 0, fired); top(0, 2, 7.5); }
+  if (k.gun === 2){ for (const x of [-4, 0, 4]) barrel(x, 1.9, x ? -14 : -16, 0, fired); top(0, 1.5, 7); }
+  if (k.gun === 3){ for (const x of [-6, 6]){ barrel(x - 1.4, 1.5, -15, 0, fired); barrel(x + 1.4, 1.5, -15, 0, fired); top(x, 0, 4.6); } }
+  if (k.gun === 4){
+    barrel(0, 2.6, -14, 0, fired); top(0, 2, 5);
+    for (const x of [-11, 6]){ box('#3a3d40', x, -7, 5, 11, .8); for (const y of [-5.4, -2, 1.4]) for (const a of [1.3, 3.7]) disc('#d8462c', x + a, y, .9); }
+  }
+  disc('#111', 0, 6.8, 2.6); star(0, 6.9, 2.3, '#ffd23e');
+}
+function tank(t){
+  const since = time - t.fired, fired = since >= 0 && since < .08;
+  cx.save(); cx.translate(t.x + t.s / 2, t.y + t.s / 2); cx.rotate(t.d * Math.PI / 2); cx.scale(t.s / 32, t.s / 32);
+  if (t.boss) bossTank(t, fired); else smallTank(t, t.flash > 0 ? '#fff' : t.col, fired);
+  cx.restore();
+  if (t.safe > 0 && Math.floor(time * 10) % 2){ cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.strokeRect(t.x + 1, t.y + 1, 30, 30); }
+}
+function words(s, y, col, px){
+  cx.font = px + 'px "Press Start 2P",monospace'; cx.textAlign = 'center';
+  R('#000', 0, y - px - 10, SIZE, px + 24); cx.fillStyle = col; cx.fillText(s, SIZE / 2, y + 2);
+}
+const FONT = { B: '1111010001111101000111110', R: '1111010001111101001010001', I: '1111100100001000010011111', C: '0111110000100001000001111', K: '1000110010111001001010001',
+  T: '1111100100001000010000100', A: '0111010001111111000110001', N: '1000111001101011001110001', S: '0111110000011100000111110' };
+function title(){
+  R('#000', 0, 0, SIZE, SIZE);
+  ['BRICK', 'TANKS'].forEach((w, row) => [...w].forEach((ch, i) => [...FONT[ch]].forEach((on, k) => {
+    if (on === '1') brick(26 + i * 74 + k % 5 * 13.5, 26 + row * 88 + (k / 5 | 0) * 14, 13.5);
+  })));
+  for (let r = 0; r < 7; r++) for (let c = 0; c < N; c++) if (c <= r || c >= N - 1 - r) cell('%', c * C, (19 + r) * C);
+  for (let r = 23; r < 26; r++) for (let c = 11; c < 15; c++) if (r === 23 || c === 11 || c === 14) cell('#', c * C, r * C);
+  base({ x: 192, y: 384, hp: 3 }, '#1f4fd8', '#ffd23e');
+  tank({ x: 136, y: 384, s: 32, d: 0, col: COLS[0] }); tank({ x: 248, y: 384, s: 32, d: 0, col: COLS[1] });
+}
+function draw(){
+  const k = cv.width / SIZE; cx.setTransform(k, 0, 0, k, 0, 0);
+  if (mode === 'title') return title();
+  R('#000', 0, 0, SIZE, SIZE);
+  grid.forEach((row, r) => row.forEach((g, c) => { if (g !== '%') cell(g, c * C, r * C); }));
+  base(home, home.hp === 3 ? '#1f4fd8' : home.hp === 2 ? '#8a5a1c' : '#8a1c1c', '#ffd23e'); base(fort, '#8a1c1c', '#fff');
+  for (const s of stars){ R(Math.floor(time * 4) % 2 ? '#e23b1f' : '#1f4fd8', s.x + 2, s.y + 2, 28, 28); R('#fff', s.x + 4, s.y + 4, 24, 24); star(s.x + 16, s.y + 17, 11, '#e8a200'); }
+  for (const p of alive()) p.rank = ranks[p.n];
+  tanks().forEach(tank);
+  for (const b of shots){ const s = b.big ? 10 : 6; R(b.mine ? '#fff' : '#ffb27a', b.x - s / 2, b.y - s / 2, s, s); }
+  grid.forEach((row, r) => row.forEach((g, c) => { if (g === '%') cell(g, c * C, r * C); }));
+  if (fort.hp > 0 && fort.hp < RULES[level].fort) bar(fort, RULES[level].fort, 26);
+  if (boss) bar(boss, boss.max, boss.y + 2);
+  for (const b of booms){
+    const r = b.r * (.4 + b.t * .6);
+    star(b.x, b.y, r, b.t < .5 ? '#fff' : '#ff8a3c'); star(b.x, b.y, r * .6, '#e23b1f');
+  }
+  if (mode === 'intro') words('LEVEL ' + (level + 1), 215, '#fff', 26);
+  if (mode === 'clear') words('LEVEL CLEAR!', 215, '#ffd23e', 26);
+  if (mode === 'play' && banner > 0) words('BOSS TANK!', 215, '#ff5a4a', 26);
+}
+function size(){ cv.width = cv.height = Math.round(cv.clientWidth * (devicePixelRatio || 1)); draw(); }
+
+// ---- controls ----
+const KEYS = { KeyW: [0, 0], KeyD: [0, 1], KeyS: [0, 2], KeyA: [0, 3], ArrowUp: [1, 0], ArrowRight: [1, 1], ArrowDown: [1, 2], ArrowLeft: [1, 3] };
+const FIRE = { Space: 0, Enter: 1, NumpadEnter: 1 };
+const who = n => ctl[ranks.length > 1 ? n : 0];            // alone, both key sets drive player 1
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' || e.code === 'Escape') pause(!paused);
+  if (!$('card').hidden) return;
+  if (e.code in KEYS){ e.preventDefault(); const [n, d] = KEYS[e.code], k = who(n); if (!k.held.includes(d)) k.held.push(d); }
+  if (e.code in FIRE){ e.preventDefault(); who(FIRE[e.code]).fire = true; }
+});
+addEventListener('keyup', e => {
+  if (e.code in KEYS){ const [n, d] = KEYS[e.code], k = who(n); k.held = k.held.filter(o => o !== d); }
+  if (e.code in FIRE) who(FIRE[e.code]).fire = false;
+});
+addEventListener('blur', letGo);
+document.querySelectorAll('.pad').forEach((pad, n) => {
+  const steer = e => {
+    const b = pad.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+    if (Math.hypot(x, y) > 12) ctl[n].held = [Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : (y > 0 ? 2 : 0)];
+  };
+  pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e); });
+  pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e); });
+  for (const up of ['pointerup', 'pointercancel']) pad.addEventListener(up, () => ctl[n].held = []);
+});
+document.querySelectorAll('.fire').forEach((btn, n) => {
+  btn.addEventListener('pointerdown', e => { btn.setPointerCapture(e.pointerId); ctl[n].fire = true; });
+  for (const up of ['pointerup', 'pointercancel']) btn.addEventListener(up, () => ctl[n].fire = false);
+});
+addEventListener('contextmenu', e => e.preventDefault());
+function begin(from, startRanks, startLives = startRanks.map(() => 3)){   // 3 lives for the whole game, not per level
+  unlock(); document.activeElement.blur();
+  if (paused) return pause(false);
+  if (mode === 'lose') return loadLevel(level);
+  ranks = startRanks; lives = startLives; document.body.classList.toggle('two', ranks.length > 1); keyHelp(); loadLevel(from);
+}
+function keyHelp(){
+  $('keys').innerHTML = ranks.length > 1 ? '<p>P1 gold<br>WASD<br>Space fires</p><p>P2 green<br>Arrow keys<br>Enter fires</p>' : '<p>Arrow keys or WASD<br>Space fires</p>';
+}
+$('go').onclick = () => begin(0, [0]);
+$('go2').onclick = () => begin(0, [0, 0]);
+$('load').onclick = loadGame;
+$('pause').onclick = () => { $('pause').blur(); pause(!paused); };
+$('save').onclick = () => { $('save').blur(); saveGame(); };
+$('cont').onclick = () => begin(best.level, [...best.ranks], best.lives && [...best.lives]);
+keyHelp(); contButton(true);
+$('mute').onclick = () => { unlock(); muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').blur(); };
+
+let last = 0;
+function loop(t){ update(Math.min(.033, (t - last) / 1000)); last = t; draw(); $('pause').disabled = $('save').disabled = !canSave(); requestAnimationFrame(loop); }
+new ResizeObserver(size).observe(cv);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
